@@ -5,14 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>미니멀 세계 시계 & 대시보드</title>
     
-    <!-- 스타일 (CSS) 영역 -->
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #f4f7f6; /* 편안한 파스텔 배경색 */
             color: #334155;
             text-align: center;
-            padding: 30px 20px;
+            padding: 30px 10px;
             margin: 0;
         }
         h1 {
@@ -20,11 +19,12 @@
             color: #475569;
             margin-bottom: 25px;
         }
+        /* 도시 선택 패널 */
         .control-panel {
             background-color: #ffffff;
             border-radius: 16px;
             padding: 20px;
-            max-width: 1000px;
+            max-width: 95%;
             margin: 0 auto 35px auto;
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
         }
@@ -40,58 +40,78 @@
             justify-content: center;
             gap: 10px;
         }
+        /* 파스텔 톤 선택 칩 버튼 */
         .chip {
-            padding: 8px 16px;
+            padding: 6px 14px;
             border-radius: 20px;
             border: 1px solid #e2e8f0;
             background-color: #f8fafc;
             color: #64748b;
-            font-size: 0.9rem;
+            font-size: 0.85rem;
             cursor: pointer;
             transition: all 0.2s ease;
         }
         .chip.active {
-            background-color: #e0f2fe; /* 파스텔 블루 */
+            background-color: #e0f2fe; /* 활성화 시 파스텔 블루 */
             border-color: #bae6fd;
             color: #0369a1;
             font-weight: bold;
         }
+        /* 시계 가로 정렬 그리드 컨테이너 */
         .clock-container {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 20px;
-            max-width: 1200px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); /* 유연한 반응형 자동 열 배치 */
+            gap: 12px;
+            width: 98%;
+            max-width: 1800px;
             margin: 0 auto;
+            padding-bottom: 15px;
         }
+        /* 공통 시계 카드 스타일 */
         .clock-card {
-            background-color: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 16px;
-            padding: 24px;
-            width: 240px;
+            border-radius: 14px;
+            padding: 16px 8px;
             box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.02);
-            transition: transform 0.2s, box-shadow 0.2s;
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.5s, color 0.5s;
             animation: fadeIn 0.3s ease-in-out;
+            min-width: 120px;
+            border: 1px solid #e2e8f0;
         }
         .clock-card:hover {
             transform: translateY(-4px);
             box-shadow: 0 10px 20px rgba(0, 0, 0, 0.05);
         }
-        .clock-card h2 {
-            margin: 0 0 8px 0;
-            font-size: 1.25rem;
+        /* ☀️ 낮 시간대 스타일 (06:00 ~ 18:00 미만) */
+        .clock-card.daytime {
+            background-color: #fffbeb; /* 따뜻한 파스텔 옐로우 */
             color: #1e293b;
+            border-color: #fde68a;
+        }
+        .clock-card.daytime .date { color: #64748b; }
+        .clock-card.daytime .time { color: #0f172a; }
+        /* 🌙 밤 시간대 스타일 (18:00 ~ 06:00 미만) */
+        .clock-card.nighttime {
+            background-color: #1e293b; /* 차분한 다크 네이비 */
+            color: #f8fafc;
+            border-color: #334155;
+        }
+        .clock-card.nighttime h2 { color: #f1f5f9; }
+        .clock-card.nighttime .date { color: #94a3b8; }
+        .clock-card.nighttime .time { color: #38bdf8; /* 야광 느낌의 블루 */ }
+        .clock-card h2 {
+            margin: 0 0 6px 0;
+            font-size: 0.95rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .date {
-            font-size: 0.85rem;
-            color: #94a3b8;
-            margin: 0 0 16px 0;
+            font-size: 0.75rem;
+            margin: 0 0 12px 0;
         }
         .time {
-            font-size: 2.1rem;
+            font-size: 1.4rem;
             font-weight: bold;
-            color: #334155;
             margin: 0;
             font-variant-numeric: tabular-nums;
         }
@@ -103,7 +123,7 @@
 </head>
 <body>
 
-    <h1>🌐 전 세계 실시간 시계</h1>
+    <h1>🌐 전 세계 실시간 시계 (주간/야간 자동 감지)</h1>
 
     <div class="control-panel">
         <h3>📍 표시할 도시 선택</h3>
@@ -112,35 +132,53 @@
 
     <div id="clock-container" class="clock-container"></div>
 
-    <!-- 기능 (JavaScript) 영역 -->
+
+        <!-- 기능 (JavaScript) 영역 -->
     <script>
+        // 동쪽에서 서쪽 순서로 촘촘하게 확장 배치한 전 세계 거점 도시 리스트
         const cityData = [
-            { id: "london", name: "🇬🇧 런던 (London)", zone: "Europe/London" },
-            { id: "paris", name: "🇫🇷 파리 (Paris)", zone: "Europe/Paris" },
-            { id: "cairo", name: "🇪🇬 카이로 (Cairo)", zone: "Africa/Cairo" },
-            { id: "dubai", name: "🇦🇪 두바이 (Dubai)", zone: "Asia/Dubai" },
-            { id: "india", name: "🇮🇳 뉴델리 (New Delhi)", zone: "Asia/Kolkata" },
-            { id: "bangkok", name: "🇹🇭 방콕 (Bangkok)", zone: "Asia/Bangkok" },
-            { id: "seoul_tokyo", name: "🇰🇷 서울 / 🇯🇵 도쿄", zone: "Asia/Seoul" },
-            { id: "sydney", name: "🇦🇺 시드니 (Sydney)", zone: "Australia/Sydney" },
-            { id: "los_angeles", name: "🇺🇸 로스앤젤레스 (LA)", zone: "America/Los_Angeles" },
-            { id: "new_york", name: "🇺🇸 뉴욕 (New York)", zone: "America/New_York" }
+            { id: "auckland", name: "🇳🇿 오클랜드", zone: "Pacific/Auckland" },
+            { id: "sydney", name: "🇦🇺 시드니", zone: "Australia/Sydney" },
+            { id: "vladivostok", name: "🇷🇺 블라디보스토크", zone: "Asia/Vladivostok" },
+            { id: "seoul_tokyo", name: "🇰🇷서울 / 🇯🇵도쿄", zone: "Asia/Seoul" },
+            { id: "hk_tw_sh_sg", name: "🇭🇰홍콩/🇹🇼대만/🇨🇳상하이/🇸🇬싱가포르", zone: "Asia/Hong_Kong" },
+            { id: "bangkok_jakarta", name: "🇹🇭방콕 / 🇮🇩자카르타", zone: "Asia/Bangkok" },
+            { id: "dhaka", name: "🇧🇩 다카", zone: "Asia/Dhaka" },
+            { id: "india", name: "🇮🇳 뉴델리", zone: "Asia/Kolkata" },
+            { id: "karachi", name: "🇵🇰 카라치", zone: "Asia/Karachi" },
+            { id: "dubai", name: "🇦🇪 두바이", zone: "Asia/Dubai" },
+            { id: "moscow_cairo", name: "🇷🇺모스크바 / 🇪🇬카이로", zone: "Europe/Moscow" },
+            { id: "paris_berlin", name: "🇫🇷파리 / 🇩🇪베를린", zone: "Europe/Paris" },
+            { id: "london", name: "🇬🇧 런던", zone: "Europe/London" },
+            { id: "azores", name: "🇵🇹 아조레스", zone: "Atlantic/Azores" },
+            { id: "sao_paulo", name: "🇧🇷 상파울루", zone: "America/Sao_Paulo" },
+            { id: "new_york", name: "🇺🇸 뉴욕", zone: "America/New_York" },
+            { id: "chicago", name: "🇺🇸 시카고", zone: "America/Chicago" },
+            { id: "denver", name: "🇺🇸 덴버", zone: "America/Denver" },
+            { id: "los_angeles", name: "🇺🇸 로스앤젤레스", zone: "America/Los_Angeles" },
+            { id: "anchorage", name: "🇺🇸 앵커리지", zone: "America/Anchorage" },
+            { id: "honolulu", name: "🇺🇸 호놀룰루", zone: "Pacific/Honolulu" }
         ];
 
-        let savedCities = JSON.parse(localStorage.getItem("selectedWorldClocks"));
+        // 기본적으로 화면에 먼저 켜둘 핵심 도시 목록 선별
+        const defaultCities = ["sydney", "seoul_tokyo", "hk_tw_sh_sg", "bangkok_jakarta", "india", "dubai", "moscow_cairo", "paris_berlin", "london", "new_york", "los_angeles"];
+
+        // 브라우저 저장소에서 데이터 로드 (없으면 기본 핵심 도시 사용)
+        let savedCities = JSON.parse(localStorage.getItem("selectedWorldClocks_v3"));
         if (!savedCities) {
-            savedCities = cityData.map(c => c.id);
+            savedCities = defaultCities;
         }
 
         const toggleContainer = document.getElementById("toggle-container");
         const clockContainer = document.getElementById("clock-container");
 
+        // 상단 도시 선택 토글 버튼 생성
         function buildTogglePanel() {
             toggleContainer.innerHTML = "";
             cityData.forEach(city => {
                 const button = document.createElement("button");
                 button.className = `chip ${savedCities.includes(city.id) ? "active" : ""}`;
-                button.textContent = city.name.split(" (")[0];
+                button.textContent = city.name.replace(/ \/ /g, "/");
                 
                 button.addEventListener("click", () => {
                     if (savedCities.includes(city.id)) {
@@ -148,7 +186,8 @@
                     } else {
                         savedCities.push(city.id);
                     }
-                    localStorage.setItem("selectedWorldClocks", JSON.stringify(savedCities));
+                    // 로컬 저장소에 자동 저장
+                    localStorage.setItem("selectedWorldClocks_v3", JSON.stringify(savedCities));
                     button.classList.toggle("active");
                     renderClockCards();
                 });
@@ -156,15 +195,18 @@
             });
         }
 
+        // 선택된 도시 시계 카드 배치 (엄격한 시간 순서 유지)
         function renderClockCards() {
             clockContainer.innerHTML = "";
+            
             cityData.forEach(city => {
                 if (!savedCities.includes(city.id)) return;
 
                 const card = document.createElement("div");
-                card.className = "clock-card";
+                card.id = `card-${city.id}`;
+                card.className = "clock-card daytime"; // 초기값 낮 설정
                 card.innerHTML = `
-                    <h2>${city.name}</h2>
+                    <h2 title="${city.name}">${city.name}</h2>
                     <p class="date" id="date-${city.id}">-</p>
                     <p class="time" id="time-${city.id}">00:00:00</p>
                 `;
@@ -173,15 +215,19 @@
             updateClocks();
         }
 
+        // 1초마다 각 국가의 실시간 시간 및 낮/밤 테마 상태 연산
         function updateClocks() {
             const now = new Date();
+            
             cityData.forEach(city => {
                 if (!savedCities.includes(city.id)) return;
 
                 const timeEl = document.getElementById(`time-${city.id}`);
                 const dateEl = document.getElementById(`date-${city.id}`);
+                const cardEl = document.getElementById(`card-${city.id}`);
                 
-                if (timeEl && dateEl) {
+                if (timeEl && dateEl && cardEl) {
+                    // 시간 및 날짜 텍스트 반영
                     const timeString = new Intl.DateTimeFormat("ko-KR", {
                         timeZone: city.zone,
                         hour: "2-digit",
@@ -200,10 +246,29 @@
 
                     timeEl.textContent = timeString;
                     dateEl.textContent = dateString;
+
+                    // 현지 시간을 숫자로 추출하여 낮/밤 판별
+                    const localHourStr = new Intl.DateTimeFormat("en-US", {
+                        timeZone: city.zone,
+                        hour: "numeric",
+                        hour12: false
+                    }).format(now);
+                    
+                    const currentHour = parseInt(localHourStr, 10);
+
+                    // 낮(06:00 ~ 17:59)과 밤(18:00 ~ 05:59)에 따라 테마 클래스 스위칭
+                    if (currentHour >= 6 && currentHour < 18) {
+                        cardEl.classList.remove("nighttime");
+                        cardEl.classList.add("daytime");
+                    } else {
+                        cardEl.classList.remove("daytime");
+                        cardEl.classList.add("nighttime");
+                    }
                 }
             });
         }
 
+        // 초기 실행 트리거 호출
         buildTogglePanel();
         renderClockCards();
         setInterval(updateClocks, 1000);
